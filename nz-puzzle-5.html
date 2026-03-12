@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NZ $5 Note Puzzle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg:        #1a0a0d;
+            --surface:   #2a1118;
+            --card:      #221015;
+            --pink:      #e8305a;
+            --pink-soft: #f06080;
+            --gold:      #c8a44a;
+            --gold-soft: #e0c070;
+            --text:      #f5e6d8;
+            --muted:     #8a6070;
+            --correct:   #2ecc71;
+            --border:    rgba(200,164,74,0.25);
+            --gap:        3px;
+        }
+
+        html, body {
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                radial-gradient(ellipse at 20% 10%, rgba(232,48,90,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 90%, rgba(200,164,74,0.07) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .wrapper {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 28px 16px 40px;
+        }
+
+        /* Header */
+        header { text-align: center; margin-bottom: 24px; }
+
+        .eyebrow {
+            font-size: 11px;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            color: var(--gold);
+            margin-bottom: 6px;
+            opacity: 0.85;
+        }
+
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(26px, 6vw, 42px);
+            font-weight: 900;
+            color: var(--text);
+            line-height: 1.1;
+        }
+
+        h1 span { color: var(--pink); }
+
+        .subtitle {
+            margin-top: 7px;
+            font-size: 13px;
+            color: var(--muted);
+            font-weight: 300;
+        }
+
+        /* HUD */
+        .hud {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 16px;
+            padding: 12px 18px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            gap: 12px;
+        }
+
+        .hud-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+        .hud-label {
+            font-size: 9px;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+
+        .hud-value {
+            font-family: 'Playfair Display', serif;
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--gold);
+            min-width: 56px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-value.running { color: var(--pink-soft); }
+        .hud-divider { width: 1px; height: 36px; background: var(--border); }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: none;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s, opacity 0.15s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn:active { transform: scale(0.95); }
+        .btn-primary { background: var(--pink); color: #fff; }
+        .btn-primary:hover { opacity: 0.88; }
+
+        /* Puzzle grid */
+        .puzzle-wrap {
+            width: 100%;
+            max-width: 600px;
+            padding: 14px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: var(--gap);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .tile {
+            aspect-ratio: 1 / 1;
+            position: relative;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            overflow: hidden;
+        }
+
+        .tile img {
+            width: 100%; height: 100%;
+            object-fit: cover; display: block;
+            pointer-events: none; user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        .tile::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border: 3px solid transparent;
+            transition: border-color 0.2s, background 0.2s;
+            pointer-events: none;
+        }
+
+        .tile.selected {
+            transform: scale(0.93);
+            z-index: 2;
+            box-shadow: 0 0 0 3px var(--pink), 0 4px 20px rgba(232,48,90,0.45);
+        }
+
+        .tile.selected::after { border-color: var(--pink); }
+        .tile.correct::after  { border-color: var(--correct); background: rgba(46,204,113,0.07); }
+        .tile.dragging        { opacity: 0.45; transform: scale(0.9); }
+        .tile.drag-over::after{ border-color: var(--gold); background: rgba(200,164,74,0.12); }
+
+        /* Complete banner */
+        .complete-banner {
+            display: none;
+            margin-top: 16px;
+            padding: 20px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, rgba(232,48,90,0.15), rgba(200,164,74,0.15));
+            border: 1px solid rgba(200,164,74,0.4);
+            text-align: center;
+            animation: pop 0.4s cubic-bezier(0.34,1.56,0.64,1);
+        }
+
+        .complete-banner.show { display: block; }
+
+        @keyframes pop {
+            from { transform: scale(0.85); opacity: 0; }
+            to   { transform: scale(1);    opacity: 1; }
+        }
+
+        .complete-banner h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 20px;
+            color: var(--gold);
+            margin-bottom: 6px;
+        }
+
+        .complete-banner > p { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+
+        /* Name input */
+        .name-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 4px;
+        }
+
+        .name-input {
+            flex: 1;
+            min-width: 0;
+            max-width: 220px;
+            padding: 9px 14px;
+            border-radius: 9px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .name-input:focus { border-color: var(--gold); }
+        .name-input::placeholder { color: var(--muted); }
+
+        .submit-btn {
+            padding: 9px 18px;
+            border-radius: 9px;
+            border: none;
+            background: var(--gold);
+            color: #1a0a0d;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.15s, transform 0.15s;
+            white-space: nowrap;
+        }
+
+        .submit-btn:hover   { opacity: 0.85; }
+        .submit-btn:active  { transform: scale(0.95); }
+        .submit-btn:disabled{ opacity: 0.5; cursor: not-allowed; }
+
+        .submitted-msg { font-size: 12px; color: var(--correct); margin-top: 8px; display: none; }
+        .submitted-msg.show { display: block; }
+
+        /* Leaderboard */
+        .leaderboard {
+            width: 100%;
+            max-width: 600px;
+            margin-top: 20px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            overflow: hidden;
+        }
+
+        .lb-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .lb-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 18px;
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .lb-refresh {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            border-radius: 8px;
+            padding: 6px 10px;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: color 0.2s, border-color 0.2s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .lb-refresh:hover { color: var(--text); border-color: var(--gold-soft); }
+        .lb-refresh.spinning svg { animation: spin 0.7s linear infinite; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .lb-body { padding: 8px 0; min-height: 80px; }
+
+        .lb-loading, .lb-empty {
+            text-align: center;
+            color: var(--muted);
+            font-size: 13px;
+            padding: 28px 0;
+        }
+
+        .lb-row {
+            display: grid;
+            grid-template-columns: 36px 1fr auto auto;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-bottom: 1px solid rgba(200,164,74,0.08);
+            transition: background 0.15s;
+        }
+
+        .lb-row:last-child { border-bottom: none; }
+        .lb-row:hover      { background: rgba(200,164,74,0.04); }
+        .lb-row.me         { background: rgba(232,48,90,0.08); }
+
+        .lb-rank { font-family: 'Playfair Display', serif; font-size: 15px; font-weight: 700; text-align: center; }
+        .lb-rank.r1 { color: #ffd700; }
+        .lb-rank.r2 { color: #c0c0c0; }
+        .lb-rank.r3 { color: #cd7f32; }
+        .lb-rank.rn { color: var(--muted); font-size: 13px; }
+
+        .lb-name { font-size: 14px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .lb-time { font-family: 'Playfair Display', serif; font-size: 15px; font-weight: 700; color: var(--pink-soft); white-space: nowrap; }
+        .lb-date { font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+        /* Instructions */
+        .instructions {
+            width: 100%;
+            max-width: 600px;
+            margin-top: 16px;
+            padding: 14px 18px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.7;
+        }
+
+        .instructions strong { color: var(--text); }
+        .instructions .row  { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+
+        .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+        .dot.pink  { background: var(--pink); }
+        .dot.gold  { background: var(--gold); }
+        .dot.green { background: var(--correct); }
+
+        @keyframes swapFlash { 0% { filter: brightness(1.8); } 100% { filter: brightness(1); } }
+        .tile.swapped { animation: swapFlash 0.35s ease-out; }
+
+        @media (max-width: 400px) {
+            .wrapper { padding: 18px 10px 32px; }
+            .hud     { padding: 10px 14px; }
+            .hud-value { font-size: 18px; }
+            .lb-date { display: none; }
+        }
+
+        /* ── Easter egg ── */
+        #easterEgg {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            display: none;
+        }
+
+        #easterEgg img {
+            width: 180px;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 50%;
+            border: 4px solid var(--gold);
+            box-shadow: 0 0 40px rgba(200,164,74,0.6), 0 0 0 8px rgba(232,48,90,0.3);
+            filter: drop-shadow(0 8px 24px rgba(0,0,0,0.7));
+        }
+
+        #eggLabel {
+            position: absolute;
+            bottom: -32px;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            font-family: 'Playfair Display', serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--gold);
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        /* Entry: fly in from random edge, spin, bounce */
+        @keyframes eggEntry {
+            0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+            40%  { transform: scale(1.25) rotate(8deg); opacity: 1; }
+            60%  { transform: scale(0.9) rotate(-4deg); opacity: 1; }
+            75%  { transform: scale(1.08) rotate(2deg); opacity: 1; }
+            88%  { transform: scale(0.97) rotate(-1deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+
+        /* Idle wobble */
+        @keyframes eggWobble {
+            0%,100% { transform: scale(1) rotate(0deg); }
+            20%     { transform: scale(1.05) rotate(5deg); }
+            40%     { transform: scale(1.05) rotate(-5deg); }
+            60%     { transform: scale(1.02) rotate(3deg); }
+            80%     { transform: scale(1.02) rotate(-3deg); }
+        }
+
+        /* Exit */
+        @keyframes eggExit {
+            0%   { transform: scale(1) rotate(0deg); opacity: 1; }
+            30%  { transform: scale(1.3) rotate(15deg); opacity: 0.8; }
+            100% { transform: scale(0) rotate(40deg); opacity: 0; }
+        }
+
+        #easterEgg.entering img { animation: eggEntry 0.55s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+        #easterEgg.wobbling img { animation: eggWobble 1.2s ease-in-out 3; }
+        #easterEgg.exiting  img { animation: eggExit 0.4s ease-in forwards; }
+
+        /* Speech bubble */
+        #eggBubble {
+            position: absolute;
+            top: -54px;
+            left: 50%;
+            transform: translateX(-50%) scale(0);
+            background: white;
+            color: #1a0a0d;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 7px 12px;
+            border-radius: 14px;
+            white-space: nowrap;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+            transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+        }
+
+        #eggBubble::after {
+            content: '';
+            position: absolute;
+            bottom: -7px;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 7px solid transparent;
+            border-top-color: white;
+            border-bottom: none;
+        }
+
+        #eggBubble.show { transform: translateX(-50%) scale(1); }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+
+    <header>
+        <p class="eyebrow">Reserve Bank of New Zealand</p>
+        <h1>Rearrange the <span>$5</span> Note</h1>
+        <p class="subtitle">Restore the banknote — piece by piece</p>
+    </header>
+
+    <div class="hud">
+        <div class="hud-stat">
+            <span class="hud-label">Time</span>
+            <span class="hud-value" id="timer">0:00</span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="hud-stat">
+            <span class="hud-label">Moves</span>
+            <span class="hud-value" id="moves">0</span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="hud-stat">
+            <span class="hud-label">Best</span>
+            <span class="hud-value" id="best">—</span>
+        </div>
+        <div class="hud-divider"></div>
+        <button class="btn btn-primary" onclick="newGame()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.55"/>
+            </svg>
+            Shuffle
+        </button>
+    </div>
+
+    <div class="puzzle-wrap">
+        <div class="grid" id="grid"></div>
+
+        <div class="complete-banner" id="completeBanner">
+            <h2>✦ Puzzle Complete!</h2>
+            <p id="completeMsg"></p>
+            <div class="name-row" id="nameRow">
+                <input class="name-input" id="nameInput" type="text" maxlength="24"
+                    placeholder="Your name or nickname…" autocomplete="off" spellcheck="false"/>
+                <button class="submit-btn" id="submitBtn" onclick="submitScore()">Submit Score</button>
+            </div>
+            <p class="submitted-msg" id="submittedMsg">✓ Score saved to leaderboard!</p>
+        </div>
+    </div>
+
+    <!-- Leaderboard -->
+    <div class="leaderboard">
+        <div class="lb-header">
+            <span class="lb-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                </svg>
+                Leaderboard
+            </span>
+            <button class="lb-refresh" id="refreshBtn" onclick="loadLeaderboard()">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.55"/>
+                </svg>
+                Refresh
+            </button>
+        </div>
+        <div class="lb-body" id="lbBody">
+            <div class="lb-loading">Loading scores…</div>
+        </div>
+    </div>
+
+    <!-- Easter egg overlay -->
+    <div id="easterEgg">
+        <div id="eggBubble">👋 Good luck!!</div>
+        <img src="dan.png" alt="👋" />
+    </div>
+
+    <div class="instructions">
+        <div class="row"><span class="dot pink"></span><span><strong>Desktop:</strong> Drag & drop tiles — or click two tiles to swap them</span></div>
+        <div class="row"><span class="dot gold"></span><span><strong>Mobile:</strong> Tap a tile to select, tap another to swap</span></div>
+        <div class="row"><span class="dot green"></span><span>Green border = tile is in the correct position</span></div>
+        <div class="row"><span class="dot pink"></span><span>Timer starts on your first move — take your time planning!</span></div>
+    </div>
+
+</div>
+<script>
+    // ── Config ────────────────────────────────────────────────
+    const BIN_ID  = '69b1d1e7aa77b81da9d86670';
+    const API_KEY = '$2a$10$K1n3Snel5fosK4ZA0m67F.Rh9yqUx4Wj8RIZ2SCh04ehXKtyRuGGW';
+    const BIN_URL = `https://api.jsonbin.io/v3/b/${BIN_ID}`;
+    const TOP_N   = 10;
+
+    // ── State ─────────────────────────────────────────────────
+    let pieces    = [], selected = null, dragSrc = null;
+    let timerSec  = 0, timerHandle = null, moveCount = 0;
+    let started   = false, bestTime = null, lastTime = null;
+    let submitted = false;
+
+    // ── DOM ───────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const gridEl       = $('grid');
+    const timerEl      = $('timer');
+    const movesEl      = $('moves');
+    const bestEl       = $('best');
+    const bannerEl     = $('completeBanner');
+    const completeMsgEl= $('completeMsg');
+    const nameRowEl    = $('nameRow');
+    const nameInputEl  = $('nameInput');
+    const submitBtnEl  = $('submitBtn');
+    const submittedEl  = $('submittedMsg');
+    const lbBodyEl     = $('lbBody');
+    const refreshBtnEl = $('refreshBtn');
+
+    let firstLoad = true;
+
+    // ── Game ──────────────────────────────────────────────────
+    function newGame() {
+        clearInterval(timerHandle);
+        timerSec = moveCount = 0;
+        started = submitted = false;
+        selected = dragSrc = null;
+
+        bannerEl.classList.remove('show');
+        nameRowEl.style.display = '';
+        submittedEl.classList.remove('show');
+        submitBtnEl.disabled = false;
+        submitBtnEl.textContent = 'Submit Score';
+        nameInputEl.value = localStorage.getItem('nz5_name') || '';
+        timerEl.textContent = '0:00';
+        timerEl.classList.remove('running');
+        movesEl.textContent = '0';
+
+        do {
+            pieces = Array.from({length: 8}, (_, i) => i);
+            for (let i = 7; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+            }
+        } while (pieces.every((v, i) => v === i));
+
+        renderGrid();
+
+        if (!firstLoad) triggerEasterEgg();
+        firstLoad = false;
+    }
+
+    function startTimer() {
+        if (started) return;
+        started = true;
+        timerEl.classList.add('running');
+        timerHandle = setInterval(() => { timerSec++; timerEl.textContent = fmt(timerSec); }, 1000);
+    }
+
+    const fmt = s => `${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;
+
+    // ── Render ────────────────────────────────────────────────
+    function renderGrid() {
+        gridEl.innerHTML = '';
+        pieces.forEach((correctPos, slot) => {
+            const tile = document.createElement('div');
+            tile.className = 'tile' + (correctPos===slot?' correct':'') + (selected===slot?' selected':'');
+            tile.dataset.slot = slot;
+            tile.draggable = true;
+            const img = document.createElement('img');
+            img.src = `${correctPos+1}.jpg`;
+            img.alt = `Piece ${correctPos+1}`;
+            img.draggable = false;
+            tile.appendChild(img);
+            tile.addEventListener('dragstart', onDragStart);
+            tile.addEventListener('dragover',  onDragOver);
+            tile.addEventListener('drop',      onDrop);
+            tile.addEventListener('dragend',   onDragEnd);
+            tile.addEventListener('dragenter', onDragEnter);
+            tile.addEventListener('dragleave', onDragLeave);
+            tile.addEventListener('click',     onClick);
+            tile.addEventListener('touchend',  onTouchEnd, {passive:false});
+            gridEl.appendChild(tile);
+        });
+    }
+
+    function refreshTile(slot) {
+        const tile = gridEl.children[slot];
+        const cp   = pieces[slot];
+        tile.className = 'tile' + (cp===slot?' correct':'') + (selected===slot?' selected':'');
+        tile.querySelector('img').src = `${cp+1}.jpg`;
+    }
+
+    function swap(a, b) {
+        if (a===b) return;
+        startTimer();
+        [pieces[a], pieces[b]] = [pieces[b], pieces[a]];
+        movesEl.textContent = ++moveCount;
+        refreshTile(a); refreshTile(b);
+        [a,b].forEach(i => {
+            const t = gridEl.children[i];
+            t.classList.add('swapped');
+            t.addEventListener('animationend', () => t.classList.remove('swapped'), {once:true});
+        });
+        if (pieces.every((v,i) => v===i)) onComplete();
+    }
+
+    function onComplete() {
+        clearInterval(timerHandle);
+        timerEl.classList.remove('running');
+        lastTime = timerSec;
+        if (bestTime===null || lastTime<bestTime) {
+            bestTime = lastTime;
+            bestEl.textContent = fmt(bestTime);
+            localStorage.setItem('nz5_best', bestTime);
+        }
+        bannerEl.classList.add('show');
+        completeMsgEl.textContent = `Solved in ${fmt(lastTime)} with ${moveCount} move${moveCount!==1?'s':''} 🎉`;
+    }
+
+    // ── Interactions ──────────────────────────────────────────
+    function onClick(e) {
+        const slot = +e.currentTarget.dataset.slot;
+        if (selected===null)      { selected=slot; }
+        else if (selected===slot) { selected=null; }
+        else { swap(selected,slot); selected=null; }
+        renderGrid();
+    }
+
+    function onTouchEnd(e) { e.preventDefault(); onClick({currentTarget:e.currentTarget}); }
+    function onDragStart(e){ dragSrc=+e.currentTarget.dataset.slot; e.currentTarget.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; }
+    function onDragEnd(e)  { e.currentTarget.classList.remove('dragging'); dragSrc=null; }
+    function onDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect='move'; }
+    function onDragEnter(e){ e.preventDefault(); if (+e.currentTarget.dataset.slot!==dragSrc) e.currentTarget.classList.add('drag-over'); }
+    function onDragLeave(e){ e.currentTarget.classList.remove('drag-over'); }
+    function onDrop(e) {
+        e.preventDefault(); e.currentTarget.classList.remove('drag-over');
+        const t=+e.currentTarget.dataset.slot;
+        if (dragSrc!==null&&dragSrc!==t){ selected=null; swap(dragSrc,t); renderGrid(); }
+    }
+
+    // ── Score submission ──────────────────────────────────────
+    async function submitScore() {
+        const name = nameInputEl.value.trim();
+        if (!name) { nameInputEl.focus(); return; }
+        if (submitted) return;
+
+        submitBtnEl.disabled = true;
+        submitBtnEl.textContent = 'Saving…';
+        localStorage.setItem('nz5_name', name);
+
+        const entry = {
+            name,
+            time: lastTime,
+            timeFormatted: fmt(lastTime),
+            date: new Date().toLocaleDateString('en-NZ', {day:'numeric', month:'short', year:'numeric'})
+        };
+
+        try {
+            const res   = await fetch(BIN_URL + '/latest', { headers: {'X-Master-Key': API_KEY} });
+            const data  = await res.json();
+            let scores  = data.record?.scores || [];
+
+            scores.push(entry);
+            scores.sort((a,b) => a.time - b.time);
+            scores = scores.slice(0, TOP_N);
+
+            await fetch(BIN_URL, {
+                method: 'PUT',
+                headers: {'Content-Type':'application/json','X-Master-Key':API_KEY},
+                body: JSON.stringify({scores})
+            });
+
+            submitted = true;
+            nameRowEl.style.display = 'none';
+            submittedEl.classList.add('show');
+            loadLeaderboard();
+        } catch(err) {
+            submitBtnEl.disabled = false;
+            submitBtnEl.textContent = 'Retry';
+        }
+    }
+
+    // ── Leaderboard ───────────────────────────────────────────
+    async function loadLeaderboard() {
+        lbBodyEl.innerHTML = '<div class="lb-loading">Loading scores…</div>';
+        refreshBtnEl.classList.add('spinning');
+        try {
+            const res    = await fetch(BIN_URL + '/latest', { headers: {'X-Master-Key': API_KEY} });
+            const data   = await res.json();
+            renderLeaderboard(data.record?.scores || []);
+        } catch {
+            lbBodyEl.innerHTML = '<div class="lb-empty">Could not load scores. Check your connection.</div>';
+        } finally {
+            refreshBtnEl.classList.remove('spinning');
+        }
+    }
+
+    function renderLeaderboard(scores) {
+        if (!scores.length) { lbBodyEl.innerHTML='<div class="lb-empty">No scores yet — be the first! 🏆</div>'; return; }
+        const medals = ['r1','r2','r3'];
+        const sym    = ['🥇','🥈','🥉'];
+        lbBodyEl.innerHTML = scores.map((s,i) => {
+            const isMe = submitted && s.name===nameInputEl.value.trim() && s.time===lastTime;
+            return `<div class="lb-row${isMe?' me':''}">
+                <span class="lb-rank ${medals[i]||'rn'}">${i<3?sym[i]:i+1}</span>
+                <span class="lb-name">${esc(s.name)}</span>
+                <span class="lb-time">${s.timeFormatted}</span>
+                <span class="lb-date">${s.date}</span>
+            </div>`;
+        }).join('');
+    }
+
+    const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    // ── Easter egg ────────────────────────────────────────────
+    const EGG_MESSAGES = [
+        "👋 Good luck, it looks like you need it",
+        "🔀 I used to be with it, but then they changed what it was",
+        "😄 You got this! or you don't but that's ok it's not like this is going on your PR ",
+        "🤙 When you need disco but do not want disco",
+        "🫵 Dan was here",
+        "🎉 did you know briscoes is have a sale this weekend",
+        "🐦 bird",
+        "🫵 Dan was here",
+        "🫵 would you like to buy my cat?",
+    ];
+
+    let eggTimeout1, eggTimeout2, eggTimeout3;
+
+    function triggerEasterEgg() {
+        clearTimeout(eggTimeout1);
+        clearTimeout(eggTimeout2);
+        clearTimeout(eggTimeout3);
+
+        const egg    = document.getElementById('easterEgg');
+        const bubble = document.getElementById('eggBubble');
+
+        // Pick random message
+        bubble.textContent = EGG_MESSAGES[Math.floor(Math.random() * EGG_MESSAGES.length)];
+
+        // Random position: somewhere in the middle area of the screen
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const size = 180;
+        // Keep it roughly centred-ish but randomised
+        const x = vw/2 - size/2 + (Math.random()-0.5) * Math.min(vw*0.4, 180);
+        const y = vh/2 - size/2 + (Math.random()-0.5) * Math.min(vh*0.3, 120);
+
+        egg.style.left    = `${Math.max(10, Math.min(vw - size - 10, x))}px`;
+        egg.style.top     = `${Math.max(10, Math.min(vh - size - 60, y))}px`;
+        egg.style.display = 'block';
+        egg.className     = 'entering';
+
+        // Show speech bubble after entry animation
+        eggTimeout1 = setTimeout(() => {
+            egg.className = 'wobbling';
+            bubble.classList.add('show');
+        }, 500);
+
+        // Exit after a moment
+        eggTimeout2 = setTimeout(() => {
+            bubble.classList.remove('show');
+            egg.className = 'exiting';
+        }, 2200);
+
+        // Hide completely
+        eggTimeout3 = setTimeout(() => {
+            egg.style.display = 'none';
+            egg.className = '';
+        }, 2700);
+    }
+
+    // ── Boot ──────────────────────────────────────────────────
+    (function(){
+        const b = localStorage.getItem('nz5_best');
+        if (b) { bestTime=+b; bestEl.textContent=fmt(bestTime); }
+        newGame();
+        loadLeaderboard();
+    })();
+</script>
+</body>
+</html>
